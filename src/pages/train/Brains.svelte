@@ -5,6 +5,7 @@
   import Icon from "../../components/Icon.svelte";
   import { link, sentence } from "../../lib/link.svelte.ts";
   import { ui } from "../../lib/ui.svelte.ts";
+  import Hub from "./Hub.svelte";
   import OnDuck from "./OnDuck.svelte";
 
   const shelf = $derived(link.brains);
@@ -16,6 +17,9 @@
   const DUCK = { walk: "Feet", roller: "Wheels" } as const;
   const forDuck = (p: PolicyInfo): string => (p.mode ? DUCK[p.mode] : "Feet and wheels");
   const isSkill = (p: PolicyInfo): boolean => p.slot === "skill" || p.slot === null;
+  /** How long it runs, in words: a pose is held, anything else runs. */
+  const length = (p: PolicyInfo): string => (p.durationS ? (p.holds ? `, holds for ${p.durationS} s` : `, runs ${p.durationS} s`) : "");
+  const TRIED = { good: "Went well", poor: "Worth knowing", untried: "Not tried" } as const;
 
   // ---- adding one ----
   let picker = $state<HTMLInputElement | null>(null);
@@ -86,15 +90,25 @@
     await link.whenReady(8000);
     await link.skill(p.name);
   }
+
+  // A long shelf pushes the Hugging Face box far down the page: a link at the top goes to it.
+  let hubBox = $state<HTMLElement | null>(null);
+  function toHub(): void {
+    hubBox?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    hubBox?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+  }
 </script>
 
 <div class="brains">
   <p class="lede">A brain is a small neural network. Fifty times a second it reads what the duck feels and decides what its fifteen motors do. The duck comes with one for each job; here you add your own, try them on the simulated duck, and send them to a real one.</p>
 
   <section class="panel stack">
-    <h2>Yours</h2>
+    <div class="spread">
+      <h2>Yours</h2>
+      {#if mine.length > 0}<button class="btn small bare" onclick={toHub}>Get one from Hugging Face</button>{/if}
+    </div>
     {#if mine.length === 0}
-      <p class="notice plain">Nothing here yet. “Teach a skill” makes one, or add a network file (.onnx) you trained elsewhere.</p>
+      <p class="notice plain">Nothing here yet. Get one that somebody shared on Hugging Face (below), make one with “Teach a skill”, or add a network file (.onnx) you trained elsewhere.</p>
     {:else}
       <ul class="list">
         {#each mine as p (p.id)}
@@ -103,9 +117,16 @@
             <div class="head">
               <strong class="name" data-name={p.name}>{p.name}</strong>
               {#if inUse}<span class="badge ai">In the simulator</span>{/if}
+              {#if p.memory}<span class="badge" title="It remembers what it was doing from one moment to the next.">Has a memory</span>{/if}
             </div>
             <p class="what">{p.role}</p>
-            <p class="small quiet">{forDuck(p)}{p.durationS ? `, runs ${p.durationS} s` : ""}. Takes {p.obs} numbers in and gives {p.actions} out.{p.description ? ` ${p.description}` : ""}</p>
+            <p class="small quiet">{forDuck(p)}{length(p)}. Takes {p.obs} numbers in and gives {p.actions} out.{p.description ? ` ${p.description}` : ""}</p>
+            {#if p.trial}
+              <p class="small tried"><span class="badge" class:ai={p.trial.went === "good"} class:warn={p.trial.went === "poor"}>{TRIED[p.trial.went]}</span> {p.trial.text}</p>
+            {/if}
+            {#if p.origin}
+              <p class="small quiet">From <a href={`https://huggingface.co/${p.origin.repo}`} target="_blank" rel="noopener noreferrer">{p.origin.repo}</a> on Hugging Face. {p.origin.license ? `Licence: ${p.origin.license}.` : "It states no licence, so ask its author before you share it on."}</p>
+            {/if}
             <div class="line">
               {#if isSkill(p)}
                 <button class="btn small" disabled={busy !== ""} onclick={() => tryIt(p)}><Icon name="play" size={15} />Try it</button>
@@ -131,6 +152,8 @@
   </section>
 
   <OnDuck />
+
+  <div bind:this={hubBox}><Hub /></div>
 
   <section class="panel stack">
     <h2>Add a network file</h2>
@@ -171,6 +194,9 @@
   .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .name { font-family: var(--display); font-size: 18px; overflow-wrap: anywhere; }
   .what { margin: 0; }
+  .tried { color: var(--ink-2); }
+  .tried .badge { margin-right: 4px; }
+  .brain a { color: var(--sea-deep); }
   p { margin: 0; }
   .about { display: grid; grid-template-columns: 1.4fr 1.3fr 1fr; gap: 8px; }
   .unit { display: flex; align-items: center; gap: 6px; }

@@ -7,7 +7,7 @@ import type { FlashState } from "../../server/robot/flash.ts";
 import type { BrainResult } from "../../server/robot/robotd.ts";
 import type { PolicyInfo } from "../../server/train/policies.ts";
 import type { RlJob } from "../../server/train/rl.ts";
-import type { BrainsView, RlView } from "../../server/train/routes.ts";
+import type { BrainsView, HubAnswer, HubFound, RlView } from "../../server/train/routes.ts";
 import type { DuckLinkState } from "../../server/robot/link.ts";
 import type { WifiAction, WifiResult } from "../../server/robot/wifi.ts";
 import type { StageScene, StageState } from "../../server/stage-base.ts";
@@ -410,6 +410,21 @@ class Link {
   /** Put a network file on the shelf. */
   async addBrain(file: File, hint: { name?: string; mode?: string; duration?: string }): Promise<PolicyInfo> {
     return this.#take("brains", await upload<{ added: PolicyInfo; brains: BrainsView }>("/api/brains", { file: file.name, ...hint }, file), (reply) => (this.brains = reply.brains)).added;
+  }
+
+  /** Look for networks people have shared on Hugging Face. No words: the most liked ones. */
+  findOnHub(words: string): Promise<HubFound> {
+    return api<HubFound>("POST", "/api/hub/search", { q: words });
+  }
+
+  /**
+   * Get a network from a Hugging Face repo onto the shelf. The answer is the
+   * network, tried in the simulator, or a question its page leaves open.
+   */
+  async getFromHub(request: { repo: string; path?: string; job?: "skill" | "walk" | "pose"; seconds?: number; command?: number[]; mode?: "walk" | "roller"; name?: string }): Promise<HubAnswer> {
+    return this.#take("brains", await dated<HubAnswer>("POST", "/api/hub/get", request), (reply) => {
+      if ("brains" in reply) this.brains = reply.brains;
+    });
   }
 
   async removeBrain(id: string): Promise<void> {

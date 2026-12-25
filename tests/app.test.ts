@@ -1,8 +1,9 @@
 // The whole app, started the way ./start.sh starts it and used the way the
 // pages use it: over HTTP, with a fresh data folder. This is where the wiring
 // is checked — who may talk to the server, moves and galleries on disk, the
-// offline move writer, the shelf of networks, and a network's whole trip from
-// the shelf into a practice duck and out again.
+// offline move writer, the shelf of networks, a network's whole trip from
+// the shelf into a practice duck and out again, and one fetched from Hugging
+// Face (a stand-in for it on this computer: nothing here touches the internet).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -14,11 +15,14 @@ import test, { after, before } from "node:test";
 import { WebSocket } from "ws";
 import { lanAddresses } from "../server/http.ts";
 import { PROJECT_ROOT, PUBLIC_DIR } from "../shared/sim/node.ts";
+import { FAKE_SHA, manifest, startFakeHub, type FakeHub } from "./fake-hub.ts";
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "mpd-app-"));
 let server: ChildProcess;
 let port = 0;
 let log = "";
+let hub: FakeHub;
+const officialFile = (file: string): Uint8Array => new Uint8Array(fs.readFileSync(path.join(PUBLIC_DIR, "policies/official", file)));
 
 const freePort = (): Promise<number> =>
   new Promise((resolve) => {
@@ -70,7 +74,19 @@ async function ready(limitMs = 30_000): Promise<Boot> {
 
 before(async () => {
   port = await freePort();
-  server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "server/main.ts", "--no-open", "--port", String(port), "--data", data], { cwd: PROJECT_ROOT, stdio: ["ignore", "pipe", "pipe"] });
+  const kick = officialFile("ball_kick_left.onnx");
+  const walk = officialFile("velstand.onnx");
+  hub = await startFakeHub([
+    { id: "tester/microduck-hop", likes: 6, tags: ["onnx", "microduck", "license:apache-2.0"], files: { "README.md": "# hop", "manifest.json": manifest({ name: "hop", description: "A short hop.", duration_s: 0.5 }), "policy.onnx": kick } },
+    // Runs until it is stopped, and does not say what for: the walking network, which can be held (it walks while fed a speed) or walked with.
+    { id: "tester/microduck-stride", likes: 3, files: { "manifest.json": manifest({ name: "stride", kind: "perpetual", duration_s: null, command: { encoding: "constant", idle: [0, 0, 0], twist: ["forward velocity in m/s", "unused", "unused"] } }), "policy.onnx": walk } },
+    { id: "tester/microduck-many", likes: 1, files: { "a.onnx": kick, "b.onnx": kick, "legacy/manifest.json": manifest({ name: "older", duration_s: 0.4 }), "legacy/policy.onnx": kick } },
+    { id: "tester/other-robot", files: { "manifest.json": manifest({ robot: { model: "spot" } }), "policy.onnx": kick } },
+    { id: "tester/microduck-empty", files: { "README.md": "# nothing yet" } },
+    { id: "tester/microduck-big", files: { "policy.onnx": new Uint8Array(8_000_000) } },
+    { id: "tester/microduck-notes", files: { "policy.onnx": "these are not the bytes of a network" } },
+  ]);
+  server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "server/main.ts", "--no-open", "--port", String(port), "--data", data], { cwd: PROJECT_ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, MPD_HUB: hub.url } });
   server.stdout?.on("data", (chunk: Buffer) => (log += chunk));
   server.stderr?.on("data", (chunk: Buffer) => (log += chunk));
   const until = Date.now() + 60_000;
@@ -86,6 +102,7 @@ before(async () => {
 after(async () => {
   server.kill("SIGTERM");
   await new Promise((resolve) => server.once("exit", resolve));
+  await hub.close();
   fs.rmSync(data, { recursive: true, force: true });
 });
 
@@ -267,6 +284,156 @@ test("a network goes on the shelf, into the simulator, into a practice duck, and
   const end = await ready();
   assert.ok(!end.state.skills.includes("my_kick"));
   assert.ok(!end.brains?.policies.some((p) => p.id === id));
+});
+
+test("a network comes from Hugging Face: found, asked about, tried, switched on, and sent on with its numbers", async () => {
+  interface Shelved {
+    id: string; name: string; file: string; slot: string; mode: string | null; durationS: number | null; holds: boolean; canBeSkill: boolean;
+    origin: { repo: string; revision: string; path: string; license: string | null } | null;
+    trial: { went: string; text: string } | null;
+    run: { command: number[]; unwindS: number } | null;
+  }
+  interface Got { added: Shelved; assumed: string[]; brains: { policies: { id: string }[]; inUse: string[] } }
+  interface Asked { ask: { repo: string; path?: string; name?: string | null; files?: { path: string; name: string | null; what: string | null }[]; own?: boolean; what?: { options: string[]; suggest: string }; seconds?: number; hold?: { seconds: number; command: number[]; axes: string[] | null } } }
+  const get = <T>(body: Record<string, unknown>): Promise<Answer<T>> => call<T>("POST", "/api/hub/get", { body });
+  const mine: string[] = [];
+
+  // Looking for a word.
+  const found = await call<{ query: string; hits: { repo: string; name: string | null; what: string | null; license: string | null; likes: number }[] }>("POST", "/api/hub/search", { body: { q: "hop" } });
+  assert.equal(found.status, 200, JSON.stringify(found.body));
+  assert.deepEqual(found.body.hits.map((h) => [h.repo, h.name, h.what, h.license, h.likes]), [["tester/microduck-hop", "hop", "One-shot skill, 0.5 s", "apache-2.0", 6]]);
+  const liked = await call<{ hits: { repo: string }[] }>("POST", "/api/hub/search", { body: {} });
+  assert.deepEqual(liked.body.hits.slice(0, 2).map((h) => h.repo), ["tester/microduck-hop", "tester/microduck-stride"]);
+  // A page somewhere else cannot make this computer call out, or put anything on the shelf.
+  assert.equal((await call("POST", "/api/hub/search", { origin: "http://duck.evil.example", body: { q: "hop" } })).status, 403);
+  assert.equal((await call("POST", "/api/hub/get", { origin: "http://duck.evil.example", body: { repo: "tester/microduck-hop" } })).status, 403);
+
+  // A one-shot skill says everything about itself: nothing is asked.
+  const hop = await get<Got>({ repo: "tester/microduck-hop" });
+  assert.equal(hop.status, 200, JSON.stringify(hop.body));
+  mine.push(hop.body.added.id);
+  assert.deepEqual(
+    [hop.body.added.name, hop.body.added.file, hop.body.added.slot, hop.body.added.durationS, hop.body.added.origin, hop.body.assumed],
+    ["hop", "microduck-hop.onnx", "skill", 0.5, { repo: "tester/microduck-hop", revision: FAKE_SHA, path: "policy.onnx", license: "apache-2.0" }, []],
+  );
+  assert.equal(hop.body.added.trial?.went, "good");
+  assert.match(hop.body.added.trial?.text ?? "", /^Tried 3 times in the simulator: it ended on its feet every time\./);
+  assert.ok(hop.body.brains.policies.some((p) => p.id === hop.body.added.id));
+  assert.ok(fs.existsSync(path.join(data, "policies", "microduck-hop.onnx")));
+  assert.ok((await ready()).state.skills.includes("hop"), "its button is on Play");
+  const twice = await get<{ error: string }>({ repo: "https://huggingface.co/tester/microduck-hop" });
+  assert.equal(twice.status, 400);
+  assert.match(twice.body.error, /already on your shelf, as “hop”/);
+
+  // One that runs until stopped and does not say what for: the app asks, and adds nothing meanwhile.
+  const asked = await get<Asked>({ repo: "https://huggingface.co/tester/microduck-stride" });
+  assert.equal(asked.status, 200, JSON.stringify(asked.body));
+  assert.deepEqual([asked.body.ask.repo, asked.body.ask.path, asked.body.ask.name, asked.body.ask.what], ["tester/microduck-stride", "policy.onnx", "stride", { options: ["walk", "pose"], suggest: "walk" }]);
+  assert.deepEqual(asked.body.ask.hold, { seconds: 5, command: [0, 0, 0], notes: null, axes: ["forward velocity in m/s", "unused", "unused"] });
+  assert.ok(!fs.readdirSync(path.join(data, "policies")).some((name) => name.includes("stride")));
+  // Answers that make no sense are refused in a sentence.
+  const tooLong = await get<{ error: string }>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose", seconds: 600, command: [0.4, 0, 0] });
+  assert.deepEqual([tooLong.status, tooLong.body.error], [400, "Give a length between 0.1 and 60 seconds."]);
+  const twoNumbers = await get<{ error: string }>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose", seconds: 3, command: [1, 2] });
+  assert.equal(twoNumbers.status, 400);
+  assert.match(twoNumbers.body.error, /three numbers/);
+  // Half an answer gets the rest of the question again.
+  assert.ok((await get<Asked>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose" })).body.ask.hold);
+
+  // Held as a pose, with the numbers to hold it with.
+  const pose = await get<Got>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose", seconds: 3, command: [0.4, 0, 0] });
+  assert.equal(pose.status, 200, JSON.stringify(pose.body));
+  mine.push(pose.body.added.id);
+  // Held again with other numbers, under a name of the person's own; a name that is taken is refused in a sentence.
+  const named = await get<Got>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose", seconds: 2, command: [0, 0, 0], name: "Stand Still" });
+  assert.equal(named.status, 200, JSON.stringify(named.body));
+  mine.push(named.body.added.id);
+  assert.deepEqual([named.body.added.name, named.body.added.durationS, named.body.added.run?.command], ["stand_still", 2, [0, 0, 0]]);
+  const taken = await get<{ error: string }>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "pose", seconds: 2, command: [0, 0, 0], name: "stride" });
+  assert.equal(taken.status, 400);
+  assert.match(taken.body.error, /already have a skill called “stride”/);
+  assert.deepEqual([pose.body.added.name, pose.body.added.slot, pose.body.added.holds, pose.body.added.durationS, pose.body.added.run?.command, pose.body.added.run?.unwindS], ["stride", "skill", true, 3, [0.4, 0, 0], 1.5]);
+  assert.match(pose.body.added.trial?.text ?? "", /cm from where it began\.$/);
+
+  // The same network walked with: a gait, tried at full stick, and switched on in the simulator.
+  const gait = await get<Got>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "walk" });
+  assert.equal(gait.status, 200, JSON.stringify(gait.body));
+  mine.push(gait.body.added.id);
+  assert.deepEqual([gait.body.added.slot, gait.body.added.mode, gait.body.added.canBeSkill, gait.body.added.holds, gait.body.added.trial?.went], ["walk", "walk", false, false, "good"]);
+  assert.match(gait.body.added.trial?.text ?? "", /^Tried in the simulator at full stick \(0\.4 m\/s ahead\) for 5 seconds: it went 0\.\d\d m\/s and stayed on its feet\.$/);
+  const again = await get<{ error: string }>({ repo: "tester/microduck-stride", path: "policy.onnx", job: "walk" });
+  assert.equal(again.status, 400, "a gait is not added twice");
+  const used = await call<{ brains: { inUse: string[] } }>("POST", "/api/brains/use", { body: { id: gait.body.added.id, on: true } });
+  assert.deepEqual([used.status, used.body.brains.inUse], [200, [gait.body.added.id]]);
+  assert.equal((await ready()).state.ready, true, "the simulated duck stands on the fetched gait");
+  assert.equal((await call("POST", "/api/brains/use", { body: { id: gait.body.added.id, on: false } })).status, 200);
+
+  // A repo with several networks: which one, then what it is.
+  const many = await get<Asked>({ repo: "tester/microduck-many" });
+  assert.deepEqual(many.body.ask.files?.map((f) => [f.path, f.name, f.what]), [["a.onnx", null, null], ["b.onnx", null, null], ["legacy/policy.onnx", "older", "One-shot skill, 0.4 s"]]);
+  assert.equal(many.body.ask.own, false);
+  assert.deepEqual((await get<Asked>({ repo: "tester/microduck-many", path: "b.onnx" })).body.ask.what, { options: ["skill", "walk", "pose"], suggest: "skill" });
+  const b = await get<Got>({ repo: "tester/microduck-many", path: "b.onnx", job: "skill", seconds: 0.5 });
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  mine.push(b.body.added.id);
+  assert.deepEqual([b.body.added.name, b.body.added.file, b.body.added.origin?.path, b.body.added.origin?.license], ["b", "microduck-many-b.onnx", "b.onnx", null]);
+  // A link into a folder picks that folder's network.
+  const older = await get<Got>({ repo: "https://huggingface.co/tester/microduck-many/tree/main/legacy" });
+  assert.equal(older.status, 200, JSON.stringify(older.body));
+  mine.push(older.body.added.id);
+  assert.deepEqual([older.body.added.name, older.body.added.origin?.path, older.body.added.durationS], ["older", "legacy/policy.onnx", 0.4]);
+
+  // What cannot be added says why, and leaves nothing behind.
+  const before = fs.readdirSync(path.join(data, "policies")).sort();
+  for (const [repo, says] of [
+    ["tester/nothing-here", /no public model repo called tester\/nothing-here/],
+    ["https://huggingface.co/spaces/tester/arena", /That is a Space/],
+    ["tester/other-robot", /this policy is for another robot \("spot"\)/],
+    ["tester/microduck-empty", /has no network in it/],
+    ["tester/microduck-big", /policy\.onnx is 8 MB\. A Microduck policy is about 1 MB/],
+    ["tester/microduck-many:c.onnx", /There is no network at c\.onnx in tester\/microduck-many/],
+    ["a short hop", /Type a repo's name/],
+  ] as const) {
+    const refused = await get<{ error: string }>({ repo });
+    assert.equal(refused.status, 400, `${repo}: ${JSON.stringify(refused.body)}`);
+    assert.match(refused.body.error, says);
+  }
+  assert.equal((await get({ path: "policy.onnx" })).status, 400);
+  // A file that is no network is only found out once it is here: it is refused then, in the shelf's own words.
+  const notes = await get<{ error: string }>({ repo: "tester/microduck-notes", job: "skill", seconds: 1 });
+  assert.equal(notes.status, 400, JSON.stringify(notes.body));
+  assert.match(notes.body.error, /not an ONNX network/);
+  assert.deepEqual(fs.readdirSync(path.join(data, "policies")).sort(), before);
+
+  // Sent to a practice duck, the pose arrives with the numbers it is held with.
+  assert.equal((await call("POST", "/api/duck/practice", { body: {} })).status, 200);
+  await ready();
+  const sent = await call<{ result: { ok: boolean; reason?: string }; state: { robot: { skills: { name: string; duration: number | null; command: number[] | null; unwindS: number | null }[] } | null } }>("POST", "/api/brains/send", { body: { id: pose.body.added.id, to: "stage" } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal(sent.body.result.ok, true, JSON.stringify(sent.body.result));
+  const onDuck = sent.body.state.robot?.skills.find((s) => s.name === "stride");
+  assert.deepEqual([onDuck?.duration, onDuck?.command, onDuck?.unwindS], [3, [0.4, 0, 0], 1.5]);
+  assert.ok((await ready()).state.skills.includes("stride"));
+  // The plain skill goes without any extra settings, as it always did.
+  const plain = await call<{ result: { ok: boolean }; state: { robot: { skills: { name: string; command: number[] | null; unwindS: number | null }[] } | null } }>("POST", "/api/brains/send", { body: { id: hop.body.added.id, to: "stage" } });
+  assert.equal(plain.body.result.ok, true);
+  const hopOnDuck = plain.body.state.robot?.skills.find((s) => s.name === "hop");
+  assert.deepEqual([hopOnDuck?.command, hopOnDuck?.unwindS], [null, null]);
+
+  // Everything back as it was.
+  for (const skill of ["stride", "hop"]) assert.equal((await call<{ result: { ok: boolean } }>("POST", "/api/duck/brains/remove", { body: { skill } })).body.result.ok, true);
+  assert.equal((await call("POST", "/api/duck/disconnect", { body: {} })).status, 200);
+  assert.equal((await ready()).scene.source, "sim");
+  for (const id of mine) assert.equal((await call("POST", "/api/brains/remove", { body: { id } })).status, 200);
+  const end = await ready();
+  assert.deepEqual(end.brains?.policies.filter((p) => p.source === "mine"), []);
+  assert.deepEqual(end.brains?.inUse, []);
+  // And through all of it, nothing was sent that could say who asked.
+  for (const request of hub.requests) {
+    assert.equal(request.headers.authorization, undefined);
+    assert.equal(request.headers.cookie, undefined);
+    assert.equal(request.headers["user-agent"], "micro-penguin-duck");
+  }
 });
 
 test("a reply and a push about the same thing can be put in order", async () => {

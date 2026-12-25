@@ -113,6 +113,9 @@ describe("the policy shelf", () => {
         id: "mine/My-Kick-v2.onnx", file: "My-Kick-v2.onnx", name: "my_kick", source: "mine", bytes: kick.length, obs: 61, actions: 14,
         layout: "legacy", mode: null, kind: "episodic", role: "A skill you added", description: "The stock left kick, under my own name.",
         durationS: 0.6, metadata: undefined, canBeSkill: true, slot: "skill", addedAt: undefined,
+        // A file added by hand: no memory, no pose, nowhere it was downloaded from, and not tried yet (the server does that).
+        memory: false, holds: false, origin: null, trial: null,
+        run: { command: [0, 0, 0], unwind: [0, 0, 0], unwindS: 0, chain: false, actionScale: null, entryPose: "standing" },
       },
     );
     assert.ok(Date.now() - Date.parse(added.addedAt!) < 60_000);
@@ -222,9 +225,9 @@ describe("the policy shelf", () => {
     await refused(shelf.add("huge.onnx", new Uint8Array(64 * 1024 * 1024 + 1)), /That file is 67 MB/);
     await refused(shelf.add("empty.onnx", new Uint8Array(0)), /empty/);
     await refused(shelf.add("model_4.pt", kick), /ends in \.onnx/);
-    await refused(shelf.add("kick.onnx", kick, { durationS: 0 }), /0\.1 to 20 seconds/);
-    await refused(shelf.add("kick.onnx", kick, { durationS: 90 }), /0\.1 to 20 seconds/);
-    await refused(shelf.add("kick.onnx", kick, { durationS: "3" as unknown as number }), /0\.1 to 20 seconds/);
+    await refused(shelf.add("kick.onnx", kick, { durationS: 0 }), /0\.1 to 60 seconds/);
+    await refused(shelf.add("kick.onnx", kick, { durationS: 90 }), /0\.1 to 60 seconds/);
+    await refused(shelf.add("kick.onnx", kick, { durationS: "3" as unknown as number }), /0\.1 to 60 seconds/);
     await refused(shelf.add("kick.onnx", kick, { mode: "flying" as "walk" }), /feet or a duck on wheels/);
     assert.deepEqual((await shelf.list()).filter((p) => p.source === "mine"), []);
     assert.equal(fs.existsSync(path.join(dataDir, "policies")), false);

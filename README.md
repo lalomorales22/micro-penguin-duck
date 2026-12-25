@@ -94,6 +94,20 @@ The shelf of networks: the ten the duck comes with, and yours. Add an `.onnx` fi
 
 ![The shelf of networks, with one of the user's own ready to send](docs/media/brains.webp)
 
+**Get one from Hugging Face.** People publish Microduck networks there: hops, rolls, dances, new ways of walking. Type a word to search, or paste a repo's name or link (`joanfox/microduck-happy-hop`). The app reads the repo's manifest to learn what the network is, downloads it, tries it on a simulated duck, and puts it on your shelf with what happened, where it came from and its licence. When the repo leaves something open (which of several files, what the network is for, how long a pose is held and with which numbers), the app asks and does not guess.
+
+![A search for "hop" on Hugging Face; the first result was fetched, tried three times in the simulator, and is ready to try on Play](docs/media/hub.webp)
+
+What it can take:
+
+- **A trick**: it runs once and stops by itself. It becomes a button on Play.
+- **A pose**: a network that holds something until it is told to stop, like standing on one foot. It becomes a button with a length and the three numbers its author describes. The same network can sit on the shelf twice with different numbers, under names of your own.
+- **A way of moving**: a walking gait, or a skating one for wheels. Switch it on from the shelf and the stick steers it.
+- **One of the duck's own jobs**: sitting down and standing up, the bow to the floor, getting back up.
+- **A network with a memory** (a recurrent one, with `h_in` and `c_in`), in any of those roles. Its memory is cleared each time it starts, as on the robot.
+
+Three things to know. The app contacts huggingface.co only when you search or press *Get it*; it never signs in and sends no token, so private and gated repos are out of reach. What it says about a network is what its author wrote, and almost all of these were trained in simulation and never run on a real duck; some state no licence. And the try-out is a rehearsal on a flat simulated floor: a good one is a reason to look closer, not a promise.
+
 ### Duck: pairing and Flash now
 
 ![The Duck page: who is on stage, the phone code, the practice duck](docs/media/duck.webp)
@@ -147,18 +161,22 @@ Flash now needs a shell on the duck. Out of the box that is over USB (`192.168.4
 
 ## What is and is not tested
 
-Covered by `npm test` (156 tests, about a minute):
+Covered by `npm test` (200 tests, about two minutes):
 
 - The simulator, the walking networks, moves, practice, galleries and the whole server, including the lock on other devices.
 - The robot link against the practice duck, which speaks `robotd`'s wire format.
 - The encrypted Wi-Fi lane against **Pollen's own Rust implementation** (their `duck-auth` crate, both directions, 1 MiB each way, wrong keys refused). This needs the small harness in `tests/harness/duck-link` (`npm run build-harness`, with Rust installed); without it those five tests are skipped.
 - Flash now against a pretend duck with a real SSH server, including failure and rollback.
 - The trainer: install, a five-round run and an export, through the app, on an Apple M1.
+- Getting networks from Hugging Face, against a stand-in for the site: search, every question the app asks, the refusals, the hand-off to the file servers, and that no token or cookie is ever sent. The try-outs for tricks, poses, gaits on feet and on wheels, sitting down and the bow each run in the simulator, and a held pose travels to the practice duck with its numbers. Networks with a memory have tests of their own.
+
+The Hugging Face box was also run by hand against the real site, once, on 24 December 2026: a few tricks, gaits on feet and on wheels, a pose held two ways, networks with a memory, a repo with ten files, a Space, and a repo that does not exist. Two of the gaits, one of them with a memory, then went to the practice duck and walked it at the speeds their try-outs had measured. That is a spot check, not a test that runs again.
 
 Not tested, because it needs things I do not have yet:
 
 - **Anything on a physical Microduck.** The installer makes assumptions it can only check on the robot: that `/var/lib/robot` allows programs to run, that the duck's Linux has the few tools the installer uses, and that a program built by Bun for 64-bit ARM Linux starts there. *Check the duck* looks at each of these before anything is changed.
 - **Live driving of a stock duck from a browser.** The pieces for the stock duck's WebRTC channel are written and tested against a stand-in, and are not wired to the sticks.
+- **Networks from Hugging Face on a real duck.** Each one is tried in the simulator and nowhere else. Most of their authors say the same of their own.
 - **A real training run.** Only the five-round pipeline test has run. Networks trained from this clone of the trainer take 65 numbers in and give 15 out, where the official set is 61 and 14, so check a new network in the simulator before it goes near a duck.
 - **Claude**, end to end: written to the SDK's documentation, not run, since no credentials were on the machine it was built on.
 
@@ -190,7 +208,7 @@ Known rough edges in the simulator: the duck walks at about half the speed it is
 ## Working on it
 
 ```sh
-npm test             # everything (about a minute)
+npm test             # everything (about two minutes)
 npm run build-harness # once, with Rust: lets the tests talk to Pollen's own link code
 npm run typecheck    # the screens
 npx tsc --noEmit     # the rest

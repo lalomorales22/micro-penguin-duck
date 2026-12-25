@@ -28,7 +28,7 @@ import type { Skeleton } from "./duck-stage.ts";
 import { HttpError, Router, cookie, hostAllowed, isLoopback, lanAddresses, readBody, safeEqual, sameOrigin, sendFile, sendJson, tokenFor, type Context } from "./http.ts";
 import type { Lab } from "./lab.ts";
 import type { BrainsFor } from "./engines.ts";
-import { BrainProblem, DuckBrains, type BrainJob } from "./robot/brains.ts";
+import { BrainProblem, DuckBrains, type BrainJob, type SkillRun } from "./robot/brains.ts";
 import type { FlashTarget, Flasher } from "./robot/flash.ts";
 import { DuckLink, LinkProblem } from "./robot/link.ts";
 import type { WifiAction } from "./robot/wifi.ts";
@@ -649,13 +649,25 @@ const BRAIN_JOBS: readonly BrainJob[] = ["walk", "stand", "sitstand", "groundPic
 router.add("GET", "/api/duck/brains", () => duckBrains.state());
 
 // The file itself is the body: POST /api/duck/brains?file=kick.onnx&job=skill&name=my_kick&duration=0.5
+// A skill that runs on more than a zero command for its length says so in `run` (JSON, a SkillRun).
 router.add("POST", "/api/duck/brains", async (ctx) => {
   const q = ctx.url.searchParams;
   const job = BRAIN_JOBS.find((j) => j === q.get("job"));
   if (!job) throw new HttpError(400, "Say what the network is for: walk, stand, sitstand, groundPick or skill.");
   const seconds = Number(q.get("duration"));
+  let run: unknown = null;
+  if (q.get("run")) {
+    try {
+      run = JSON.parse(q.get("run") as string);
+    } catch {
+      throw new HttpError(400, "The skill's settings could not be read.");
+    }
+  }
   const bytes = await readBody(ctx.req);
-  return duckBrains.install({ file: path.basename(q.get("file") ?? ""), job, name: q.get("name") ?? "", durationS: Number.isFinite(seconds) && seconds > 0 ? seconds : null }, new Uint8Array(bytes));
+  return duckBrains.install(
+    { file: path.basename(q.get("file") ?? ""), job, name: q.get("name") ?? "", durationS: Number.isFinite(seconds) && seconds > 0 ? seconds : null, run: run as SkillRun | null },
+    new Uint8Array(bytes),
+  );
 });
 
 router.add("POST", "/api/duck/brains/remove", async (ctx) => {
@@ -675,6 +687,8 @@ const train = trainModule
       dataDir: DATA_DIR,
       duckBrains,
       companion,
+      // For the tests: a stand-in for the Hugging Face Hub on this computer. Any other address is ignored.
+      hubBase: /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.MPD_HUB ?? "") ? process.env.MPD_HUB : undefined,
       async reload() {
         await Promise.all([simStage?.reload(), lab?.reload()]);
         void measureLibrary();

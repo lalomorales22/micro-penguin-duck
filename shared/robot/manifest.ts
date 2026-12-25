@@ -20,6 +20,12 @@ export interface PolicyCommand {
   encoding: CommandEncoding;
   /** The twist that means "stop doing the thing". */
   idle: [number, number, number];
+  /**
+   * The twist that means "do the thing", when the publisher wrote one down as
+   * numbers. Not part of the contract, which leaves it to prose; some repos
+   * carry it, and it is what a pose that holds on a flag has to be fed.
+   */
+  active?: [number, number, number];
   /** phase: seconds per cycle, and the phase at which control is handed back. */
   periodS?: number;
   endPhase?: number;
@@ -83,11 +89,20 @@ export function isSkillName(name: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{0,47}$/.test(name);
 }
 
+const isTwist = (v: unknown): v is [number, number, number] =>
+  Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
+
 function parseTwist(v: unknown): [number, number, number] {
-  if (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x))) {
-    return [v[0], v[1], v[2]];
+  return isTwist(v) ? [v[0], v[1], v[2]] : [0, 0, 0];
+}
+
+/** A note for people: one sentence, or one per axis. */
+function note(v: unknown): string | undefined {
+  if (Array.isArray(v)) {
+    const lines = v.map((x) => str(x)).filter((x): x is string => x !== undefined);
+    return lines.length ? lines.join("; ") : undefined;
   }
-  return [0, 0, 0];
+  return str(v);
 }
 
 function parseEntry(raw: Record<string, unknown>, file: string): PolicyEntry {
@@ -119,15 +134,16 @@ function parseEntry(raw: Record<string, unknown>, file: string): PolicyEntry {
     command: {
       encoding,
       idle: parseTwist(commandRaw.idle),
+      active: isTwist(commandRaw.active) ? [commandRaw.active[0], commandRaw.active[1], commandRaw.active[2]] : undefined,
       periodS: num(commandRaw.period_s),
       endPhase: num(commandRaw.end_phase),
       sit: num(commandRaw.sit),
       stand: num(commandRaw.stand),
       notes: {
-        twist: str(commandRaw.twist),
-        head: str(commandRaw.head),
-        body: str(commandRaw.body),
-        mouth: str(commandRaw.mouth),
+        twist: note(commandRaw.twist),
+        head: note(commandRaw.head),
+        body: note(commandRaw.body),
+        mouth: note(commandRaw.mouth),
       },
     },
     mouth: mouthRaw === "policy" ? "policy" : "robot",
@@ -213,14 +229,24 @@ export interface NewManifest {
   name: string;
   kind: PolicyKind;
   layout: LayoutName;
+  /** The network carries a memory from step to step: it needs a robot that runs those (model_api 2). */
+  memory?: boolean;
   description?: string;
   durationS?: number;
   chain?: boolean;
   actionScale?: number;
   unwindS?: number;
   mode?: Mode;
+  /** For a gait: the job it is for (walk, stand, sitstand, ground_pick). */
+  slot?: string;
   entryPose?: EntryPose;
+  /** What the robot feeds it; a constant twist when absent. */
+  encoding?: CommandEncoding;
   idle?: [number, number, number];
+  /** The twist it runs on, when that is not zeros. */
+  active?: [number, number, number];
+  /** Who writes the mouth servo, when the network has a mouth output. */
+  mouth?: MouthOwner;
   training?: Record<string, unknown>;
   eval?: Record<string, unknown>;
 }
@@ -230,7 +256,8 @@ export function buildManifest(m: NewManifest): Record<string, unknown> {
   const layout = m.layout === "legacy" ? LEGACY_LAYOUT : MOUTH_LAYOUT;
   const out: Record<string, unknown> = {
     schema_version: 2,
-    model_api: layout.modelApi,
+    // An older robot refuses what it cannot run by this number: 2 is the first that runs a memory.
+    model_api: m.memory ? Math.max(layout.modelApi, 2) : layout.modelApi,
     obs_len: layout.obsLen,
     action_len: layout.actionLen,
     robot: { model: "microduck", hw_rev: 1, servos: "xl330", control_hz: 50 },
@@ -242,9 +269,13 @@ export function buildManifest(m: NewManifest): Record<string, unknown> {
   if (m.actionScale !== undefined && m.actionScale !== 1) out.action_scale = m.actionScale;
   if (m.unwindS !== undefined) out.unwind_s = m.unwindS;
   if (m.mode === "roller") out.mode = "roller";
+  if (m.slot) out.slot = m.slot;
   out.entry_pose = m.entryPose ?? "standing";
   if (m.description) out.description = m.description;
-  out.command = { encoding: "constant", idle: m.idle ?? [0, 0, 0] };
+  const command: Record<string, unknown> = { encoding: m.encoding ?? "constant", idle: m.idle ?? [0, 0, 0] };
+  if (m.active && m.active.some((v) => v !== 0)) command.active = m.active;
+  out.command = command;
+  if (m.mouth === "policy" && m.layout !== "legacy") out.mouth = "policy";
   if (m.training) out.training = m.training;
   if (m.eval) out.eval = m.eval;
   return out;

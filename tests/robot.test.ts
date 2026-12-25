@@ -179,7 +179,7 @@ test("a network of your own is sent to the robot: a new skill, a retrained walk,
   assert.deepEqual(added, { ok: true });
   assert.ok(driver.skills.includes("my_kick"), `the robot's skills are ${driver.skills.join(", ")}`);
   let brains = await driver.brains();
-  assert.deepEqual(brains.skills.find((s) => s.name === "my_kick"), { name: "my_kick", path: official("ball_kick_left.onnx"), duration: 0.5, overridden: true, error: null });
+  assert.deepEqual(brains.skills.find((s) => s.name === "my_kick"), { name: "my_kick", path: official("ball_kick_left.onnx"), duration: 0.5, overridden: true, error: null, command: null, unwindS: null });
   assert.deepEqual(brains.builtIn, ["ground_pick", "sit_toggle"]);
   await until("the robot to stand again after loading", () => driver.status().ready && !driver.status().busy, 20_000);
   const did = await driver.do("my_kick");
@@ -205,6 +205,43 @@ test("a network of your own is sent to the robot: a new skill, a retrained walk,
   assert.ok(!driver.skills.includes("my_kick"));
   const gone = await driver.removeSkill("my_kick");
   assert.equal(gone.ok && gone.note?.includes("no configured skill"), true);
+  await until("the robot to stand again", () => driver.status().ready, 20_000);
+});
+
+test("a held pose goes to the robot with its numbers, and the robot holds it for its time", async () => {
+  await driver.setMode("walk");
+  await until("the feet to be on", () => robot.footwear === "feet" && driver.mode === "walk" && driver.status().ready, 20_000);
+  // The walking network stands in for a pose: held with a speed, it walks.
+  const walk = path.join(PUBLIC_DIR, "policies/official", "velstand.onnx");
+  const added = await driver.setSkill({ name: "stride", path: walk, duration: 3, command: [0.4, 0, 0], unwind: [0, 0, 0], unwind_s: 1, chain: false, action_scale: 1, entry_pose: "standing" });
+  assert.deepEqual(added, { ok: true });
+  assert.deepEqual((await driver.brains()).skills.find((s) => s.name === "stride"), { name: "stride", path: walk, duration: 3, overridden: true, error: null, command: [0.4, 0, 0], unwindS: 1 });
+  // The robot's own table, in the robot's own words.
+  const table = robot.handle("robot.skills", {}) as { skills: Record<string, unknown>[] };
+  assert.deepEqual(table.skills.find((s) => s.name === "stride"), { name: "stride", path: walk, duration: 3, command: [0.4, 0, 0], unwind: [0, 0, 0], unwind_s: 1, chain: false, action_scale: 1, entry_pose: "standing", overridden: true });
+
+  await until("the robot to stand again after loading", () => driver.status().ready && !driver.status().busy, 20_000);
+  const from = { x: driver.frame?.x ?? 0, y: driver.frame?.y ?? 0 };
+  const did = await driver.do("stride");
+  assert.equal(did.ok, true, JSON.stringify(did));
+  await until("the pose to start", () => driver.frame?.policy === "stride", 4000);
+  const began = Date.now();
+  await until("the pose to be let go", () => driver.frame?.policy !== "stride" && !driver.status().busy, 12_000);
+  assert.ok(Date.now() - began > 2000, `it was held ${Date.now() - began} ms, not let go at once`);
+  const went = Math.hypot((driver.frame?.x ?? 0) - from.x, (driver.frame?.y ?? 0) - from.y);
+  assert.ok(went > 0.15, `fed 0.4 m/s for 3 s it went ${(went * 100).toFixed(0)} cm: the numbers reached the network`);
+
+  // Changing only the numbers keeps the rest; a setting of the wrong kind is a malformed call, as it is to the robot.
+  assert.deepEqual(robot.handle("robot.setSkill", { name: "stride", command: [0, 0, 0] }), { accepted: true });
+  assert.throws(() => robot.handle("robot.setSkill", { name: "stride", command: [1, 2] }), (error: unknown) => error instanceof RpcError && error.code === RPC.INVALID_PARAMS);
+  assert.throws(() => robot.handle("robot.setSkill", { name: "stride", unwind_s: "1" }), (error: unknown) => error instanceof RpcError && error.code === RPC.INVALID_PARAMS);
+  assert.throws(() => robot.handle("robot.setSkill", { name: "stride", chain: "yes" }), (error: unknown) => error instanceof RpcError && error.code === RPC.INVALID_PARAMS);
+  assert.throws(() => robot.handle("robot.setSkill", { name: "stride", hold: 3 }), (error: unknown) => error instanceof RpcError && error.code === RPC.INVALID_PARAMS);
+  assert.deepEqual(robot.handle("robot.setSkill", { name: "stride", entry_pose: "flying" }), { accepted: false, reason: 'entry_pose must be "standing" or "seated", not "flying"' });
+  assert.deepEqual(robot.handle("robot.setSkill", { name: "stride", unwind_s: -1 }), { accepted: false, reason: "a skill's unwind_s cannot be negative" });
+  assert.deepEqual(robot.handle("robot.setSkill", { name: "stride", action_scale: 0 }), { accepted: false, reason: "a skill's action_scale must be more than zero" });
+  await until("the robot to stand again", () => driver.status().ready && !driver.status().busy, 20_000);
+  assert.deepEqual(await driver.removeSkill("stride"), { ok: true });
   await until("the robot to stand again", () => driver.status().ready, 20_000);
 });
 

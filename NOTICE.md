@@ -23,6 +23,12 @@ The pictures and the video in `docs/media/` show that model, drawn by this app. 
 
 **The official policies.** The ten networks the duck comes with are downloaded by `./install.sh` from [pollen-robotics/microduck-policies](https://huggingface.co/pollen-robotics/microduck-policies) on Hugging Face (declared Apache-2.0 there), at a pinned revision, each file checked against a SHA-256 kept in `shared/robot/official-policies.ts`. They are **not in this repository** either.
 
+## Networks other people shared
+
+The Brains page can download networks that other people published on Hugging Face. **None of them are in this repository**, and none come with the app: each one is fetched when you ask for it, from its author's own repo, and kept in `data/policies/`, which git ignores.
+
+Each belongs to its author, under the licence that repo states. The app shows that licence on the shelf, and says so when a repo states none, which means you have no permission to pass that network on. Before you share one further, or a recording of what it does, read its page.
+
 ## Libraries
 
 Installed by npm, each under its own licence, which travels with the package:

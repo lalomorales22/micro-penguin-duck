@@ -72,6 +72,23 @@ export interface RobotSkill {
   /** True for one that was added to this robot; false for one its software ships. */
   overridden: boolean;
   error: string | null;
+  /** What it is fed while it runs, when that is not zeros (a held pose's numbers). */
+  command: [number, number, number] | null;
+  /** Seconds it is eased back for afterwards, when the robot says. */
+  unwindS: number | null;
+}
+
+/** What `robot.setSkill` takes (duck-ipc-proto `SkillParams`). The robot refuses any field it does not know. */
+export interface SkillParams {
+  name: string;
+  path: string;
+  duration: number;
+  command?: [number, number, number];
+  unwind?: [number, number, number];
+  unwind_s?: number;
+  chain?: boolean;
+  action_scale?: number;
+  entry_pose?: "standing" | "seated";
 }
 
 export interface RobotBrains {
@@ -405,7 +422,12 @@ export class RobotdDriver extends EventEmitter<RobotdEvents> implements DuckDriv
       skills: skills.flatMap((item): RobotSkill[] => {
         const s = item as Record<string, unknown> | null;
         if (!s || typeof s.name !== "string") return [];
-        return [{ name: s.name, path: text(s.path), duration: typeof s.duration === "number" ? s.duration : null, overridden: s.overridden === true, error: text(s.error) }];
+        const command = Array.isArray(s.command) && s.command.length === 3 && s.command.every((v) => typeof v === "number" && Number.isFinite(v)) ? (s.command as [number, number, number]) : null;
+        return [{
+          name: s.name, path: text(s.path), duration: typeof s.duration === "number" ? s.duration : null, overridden: s.overridden === true, error: text(s.error),
+          command: command && command.some((v) => v !== 0) ? [command[0], command[1], command[2]] : null,
+          unwindS: typeof s.unwind_s === "number" && Number.isFinite(s.unwind_s) ? s.unwind_s : null,
+        }];
       }),
       builtIn: Array.isArray(table?.built_in) ? table.built_in.filter((s): s is string => typeof s === "string") : [],
     };
@@ -440,7 +462,7 @@ export class RobotdDriver extends EventEmitter<RobotdEvents> implements DuckDriv
   }
 
   /** Add a one-shot skill, or replace the one with this name. The file must already be on the robot. */
-  async setSkill(skill: { name: string; path: string; duration: number; command?: [number, number, number] }, waitMs = 20_000): Promise<BrainResult> {
+  async setSkill(skill: SkillParams, waitMs = 20_000): Promise<BrainResult> {
     const answer = await this.#change("robot.setSkill", skill);
     if (!answer.ok || answer.note) return answer;
     return this.#settle(waitMs, (brains) => {

@@ -66,7 +66,8 @@ export function skillFromEntry(entry: PolicyEntry, policy: Policy): SkillDef | n
     policy,
     duration: hold,
     chain: entry.chain,
-    command: [0, 0, 0],
+    // Zeros unless the entry says otherwise: every one-shot is trained on a zero twist, a held pose on a flag.
+    command: entry.command.active ?? [0, 0, 0],
     unwind: entry.command.idle,
     unwindS: entry.unwindS ?? 0,
     entryPose: entry.entryPose,

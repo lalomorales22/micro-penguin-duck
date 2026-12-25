@@ -137,6 +137,9 @@
   .also li { color: var(--ink-2); }
   .also strong { display: block; color: var(--ink); font-weight: 700; }
   .also .more { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ice-3); color: var(--ink-2); }
+  /* A list box beside one card: it takes the two columns that are left, and its list goes two across. */
+  .also.span2 { grid-column: span 2; }
+  .also.span2 ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px var(--gap); }
 
   .phones { margin-top: clamp(28px, 4vw, 44px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); max-width: 1040px; }
   .phones img { border-radius: 26px; border: 7px solid var(--ink); background: var(--ink); width: 100%; height: auto; }
@@ -200,7 +203,8 @@
     /* Only the duck's part of the window: the stage is 1105 of the picture's 1920 pixels, starting at 126. */
     .whole img { aspect-ratio: 1105 / 996; object-fit: cover; object-position: 15.5% 50%; }
     .cards { grid-template-columns: minmax(0, 1fr); }
-    .card.span2 { grid-column: auto; }
+    .card.span2, .also.span2 { grid-column: auto; }
+    .also.span2 ul { grid-template-columns: minmax(0, 1fr); }
     .phones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .steps li { grid-template-columns: 36px minmax(0, 1fr); gap: 4px 12px; }
     .steps li::before { width: 36px; height: 36px; font-size: 1.0625rem; }
@@ -325,7 +329,7 @@
       <header>
         <span class="badge"><svg aria-hidden="true"><use href="#i-learn"/></svg></span>
         <h2 id="train-h">Train</h2>
-        <p class="says">Two sizes of learning. Practice improves one move in a minute. Teaching makes a new skill: a neural network trained with reinforcement learning.</p>
+        <p class="says">Two sizes of learning. Practice improves one move in a minute. Teaching makes a new skill: a neural network trained with reinforcement learning. Or start from one that somebody else trained and shared.</p>
       </header>
       <div class="cards">
         <article class="card">
@@ -345,6 +349,22 @@
           <h3>Brains</h3>
           <p>The shelf of networks: the ten the duck comes with, and yours. Add a file trained anywhere, try it on the simulated duck, use it in place of one of the duck's own, and send it to a duck.</p>
         </article>
+        <article class="card">
+          <a class="pic" href="media/hub.webp" title="Open the whole window"><img src="media/hub-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The Hugging Face box after a search for hop. The first result has been fetched: a notice says it is on the shelf and that three tries in the simulator ended on its feet, above a button to try it on Play."></a>
+          <h3>Get one from Hugging Face</h3>
+          <p>People share Microduck networks there. Type a word, or paste a repo's name: the app reads what the repo says the network is, tries it on a simulated duck, and shelves it with where it came from and its licence.</p>
+          <p class="note">Almost all of these were trained in simulation and never run on a real duck. The try-out is a rehearsal on a flat floor, not a promise.</p>
+        </article>
+        <aside class="also span2">
+          <h3>What a shared network can be</h3>
+          <ul>
+            <li><strong>A trick</strong>It runs once and stops by itself: a hop, a roll, a dance. It becomes a button on Play.</li>
+            <li><strong>A pose</strong>It holds something, like standing on one foot, for as long as you say, fed the numbers its author describes.</li>
+            <li><strong>A way of moving</strong>A walking gait, or a skating one for wheels. Switch it on and the stick steers it.</li>
+            <li><strong>One with a memory</strong>Recurrent networks run as they do on the robot, and start each time with an empty memory.</li>
+          </ul>
+          <p class="more">When a repo does not say which it is, the app asks and does not guess. It never signs in to Hugging Face, so it reads public repos only.</p>
+        </aside>
       </div>
     </div>
   </section>
@@ -457,6 +477,7 @@ cd micro-penguin-duck</code></pre><button type="button" data-copy>Copy</button><
             <li>The robot link, against a practice duck that speaks the wire format of the duck's control program.</li>
             <li>The encrypted Wi-Fi link, against Pollen's own Rust code, in both directions.</li>
             <li>Flash now, against a pretend duck with a real SSH server, including failure and rollback.</li>
+            <li>Getting networks from Hugging Face, against a stand-in for the site: the search, the questions the app asks, and what it refuses.</li>
           </ul>
         </div>
         <div class="wait">
@@ -464,6 +485,7 @@ cd micro-penguin-duck</code></pre><button type="button" data-copy>Copy</button><
           <ul>
             <li>Anything on a physical Microduck. What the installer assumes about the duck's system is checked by "Check the duck" before anything is changed.</li>
             <li>Live driving of a stock duck from a browser. The pieces are written and tested against a stand-in, and not wired to the sticks.</li>
+            <li>Networks from Hugging Face on a real duck. Each one is tried in the simulator and nowhere else.</li>
             <li>A real training run. The app has run the trainer for five rounds and exported the result, which proves the pipeline and trains nothing.</li>
             <li>Claude, end to end: written to the SDK's documentation and not yet run with an account.</li>
           </ul>

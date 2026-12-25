@@ -24,6 +24,54 @@ export interface BrainRequest {
   name: string;
   /** For a skill: how long it runs, in seconds. */
   durationS: number | null;
+  /** For a skill: how it runs besides its length. Absent: a one-shot on a zero command, from standing. */
+  run?: SkillRun | null;
+}
+
+/** Everything about a skill's run besides its file, its name and its length (the robot's `SkillParams`). */
+export interface SkillRun {
+  /** The twist it is fed while it runs. */
+  command: [number, number, number];
+  /** The twist it is fed on the way back, and for how many seconds. */
+  unwind: [number, number, number];
+  unwindS: number;
+  /** A request that arrives while it runs starts another when it ends. */
+  chain: boolean;
+  /** Its own output scale; null for the robot's. */
+  actionScale: number | null;
+  entryPose: "standing" | "seated";
+}
+
+const isTwist = (v: unknown): v is [number, number, number] =>
+  Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 10);
+
+/**
+ * A skill's run settings as the robot takes them (`robot.setSkill`), with only
+ * what differs from the robot's defaults: it refuses fields it does not know,
+ * and an older robot knows fewer.
+ */
+export function skillSettings(run: unknown): Record<string, unknown> {
+  if (run === null || run === undefined) return {};
+  const r = run as Partial<SkillRun>;
+  if (typeof r !== "object") throw new BrainProblem("The skill's settings could not be read.");
+  const out: Record<string, unknown> = {};
+  if (r.command !== undefined) {
+    if (!isTwist(r.command)) throw new BrainProblem("A skill's command is three numbers.");
+    if (r.command.some((x) => x !== 0)) out.command = [...r.command];
+  }
+  if (r.unwindS !== undefined && r.unwindS !== 0) {
+    if (!(typeof r.unwindS === "number" && r.unwindS > 0 && r.unwindS <= 10)) throw new BrainProblem("A skill is eased back for up to 10 seconds.");
+    if (r.unwind !== undefined && !isTwist(r.unwind)) throw new BrainProblem("A skill's way back is three numbers.");
+    out.unwind = [...(r.unwind ?? [0, 0, 0])];
+    out.unwind_s = r.unwindS;
+  }
+  if (r.chain === true) out.chain = true;
+  if (r.actionScale !== undefined && r.actionScale !== null) {
+    if (!(typeof r.actionScale === "number" && r.actionScale > 0 && r.actionScale <= 2)) throw new BrainProblem("A skill's action scale is a number up to 2.");
+    out.action_scale = r.actionScale;
+  }
+  if (r.entryPose === "seated") out.entry_pose = "seated";
+  return out;
 }
 
 /** One of this app's networks on the duck, and what it is doing there. */
@@ -116,6 +164,8 @@ export class DuckBrains {
       if (bytes.length < 64) throw new BrainProblem("That file is empty.");
       if (bytes.length > MAX_BYTES) throw new BrainProblem("That file is larger than any Microduck network (6 MB at most).");
       let name = "";
+      // Checked before anything is written: a setting the robot would refuse must not leave a file behind.
+      const settings = request.job === "skill" ? skillSettings(request.run) : {};
       if (request.job === "skill") {
         name = plainName(request.name) ?? "";
         if (!name) throw new BrainProblem("A skill needs a name made of small letters and digits; - and _ are fine too.");
@@ -137,7 +187,7 @@ export class DuckBrains {
         ? await robot.loadPolicy(WIRE_SLOT[request.job], target)
         : SLOT_SKILLS.has(name)
           ? await robot.loadPolicy(name, target)
-          : await robot.setSkill({ name, path: target, duration: request.durationS as number });
+          : await robot.setSkill({ name, path: target, duration: request.durationS as number, ...settings });
       if (!result.ok) {
         // Refused: the duck is not using the file, so it does not stay — unless something else there still runs it.
         // A slot that fell back to the robot's own stays marked as asked-for until it is reset.

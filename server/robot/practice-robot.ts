@@ -42,17 +42,29 @@ const STOCK_FILE: Record<Mode, Partial<Record<SlotName, string>>> = {
 const ROBOT_OWN_SKILLS = ["ground_pick", "sit_toggle"];
 const SKILL_FIELDS = new Set(["name", "path", "duration", "command", "unwind", "unwind_s", "chain", "action_scale", "gain_ratio", "entry_pose", "overridden", "error"]);
 
-interface SkillRow { name: string; path: string; duration: number; command: [number, number, number] | null; error: string | null }
+interface SkillRow {
+  name: string; path: string; duration: number; command: [number, number, number] | null;
+  unwind: [number, number, number] | null; unwindS: number | null; chain: boolean | null; actionScale: number | null; entryPose: "standing" | "seated" | null;
+  error: string | null;
+}
 type ExtraSkill = NonNullable<Brains["skills"]>[number];
 
 /** Read a file as a one-shot skill. Throws, with the reason, when it is not a policy. */
-async function skillFrom(name: string, file: string, seconds: number, mode: Mode, command: [number, number, number] | null): Promise<ExtraSkill> {
+async function skillFrom(name: string, file: string, seconds: number, mode: Mode, row: Partial<SkillRow> = {}): Promise<ExtraSkill> {
   const bytes = new Uint8Array(await fs.promises.readFile(file));
   const policy = await loadPolicy(ORT, bytes);
   const layout = policy.layout.name;
   await policy.dispose();
-  const entry = { ...parseManifest(buildManifest({ name, kind: "episodic", layout, durationS: seconds, mode })).policies[0], file: path.basename(file), mode };
-  return command ? { entry, bytes, command } : { entry, bytes };
+  const manifest = buildManifest({
+    name, kind: "episodic", layout, durationS: seconds, mode,
+    chain: row.chain ?? undefined,
+    actionScale: row.actionScale ?? undefined,
+    unwindS: row.unwindS ?? undefined,
+    idle: row.unwind ?? undefined,
+    entryPose: row.entryPose ?? undefined,
+  });
+  const entry = { ...parseManifest(manifest).policies[0], file: path.basename(file), mode };
+  return row.command ? { entry, bytes, command: row.command } : { entry, bytes };
 }
 
 interface Intent { accepted: boolean; reason?: string }
@@ -221,7 +233,17 @@ export class PracticeRobot {
         return { mode: state.mode, enabled: state.enabled, slots: this.#slotList(state.mode), skills: state.skills, homed: !this.#loading && state.homed, sitting: state.seat === "seated" };
       case "robot.skills":
         return {
-          skills: [...this.#table.values()].map((row) => ({ name: row.name, path: row.path, duration: row.duration, ...(row.command ? { command: row.command } : {}), overridden: true, ...(row.error ? { error: row.error } : {}) })),
+          skills: [...this.#table.values()].map((row) => ({
+            name: row.name, path: row.path, duration: row.duration,
+            ...(row.command ? { command: row.command } : {}),
+            ...(row.unwind ? { unwind: row.unwind } : {}),
+            ...(row.unwindS !== null ? { unwind_s: row.unwindS } : {}),
+            ...(row.chain !== null ? { chain: row.chain } : {}),
+            ...(row.actionScale !== null ? { action_scale: row.actionScale } : {}),
+            ...(row.entryPose ? { entry_pose: row.entryPose } : {}),
+            overridden: true,
+            ...(row.error ? { error: row.error } : {}),
+          })),
           built_in: [...ROBOT_OWN_SKILLS],
         };
       case "robot.loadPolicy": {
@@ -259,8 +281,36 @@ export class PracticeRobot {
         const file = typeof p.path === "string" ? p.path : had?.path;
         if (!file) return refused(`${JSON.stringify(name)} is not a skill this robot ships, so it needs a path`);
         if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return refused(`no such file: ${file}`);
-        const command = Array.isArray(p.command) && p.command.length === 3 ? (p.command.map((x) => num(x)) as [number, number, number]) : had?.command ?? null;
-        this.#table.set(name, { name, path: file, duration, command, error: null });
+        // Each setting is the robot's own type; one of the wrong type is a malformed call, as it is to the robot.
+        const twist = (key: string): [number, number, number] | undefined => {
+          const value = p[key];
+          if (value === undefined || value === null) return undefined;
+          if (!Array.isArray(value) || value.length !== 3 || !value.every((x) => typeof x === "number" && Number.isFinite(x))) throw new RpcError(RPC.INVALID_PARAMS, `\`${key}\` must be three numbers`);
+          return [value[0], value[1], value[2]];
+        };
+        const number = (key: string): number | undefined => {
+          const value = p[key];
+          if (value === undefined || value === null) return undefined;
+          if (typeof value !== "number" || !Number.isFinite(value)) throw new RpcError(RPC.INVALID_PARAMS, `\`${key}\` must be a number`);
+          return value;
+        };
+        if (p.chain !== undefined && p.chain !== null && typeof p.chain !== "boolean") throw new RpcError(RPC.INVALID_PARAMS, "`chain` must be true or false");
+        const pose = p.entry_pose;
+        if (pose !== undefined && pose !== null && pose !== "standing" && pose !== "seated") return refused(`entry_pose must be "standing" or "seated", not ${JSON.stringify(pose)}`);
+        const unwindS = number("unwind_s");
+        if (unwindS !== undefined && unwindS < 0) return refused("a skill's unwind_s cannot be negative");
+        const scale = number("action_scale");
+        if (scale !== undefined && !(scale > 0)) return refused("a skill's action_scale must be more than zero");
+        this.#table.set(name, {
+          name, path: file, duration,
+          command: twist("command") ?? had?.command ?? null,
+          unwind: twist("unwind") ?? had?.unwind ?? null,
+          unwindS: unwindS ?? had?.unwindS ?? null,
+          chain: typeof p.chain === "boolean" ? p.chain : had?.chain ?? null,
+          actionScale: scale ?? had?.actionScale ?? null,
+          entryPose: pose === "standing" || pose === "seated" ? pose : had?.entryPose ?? null,
+          error: null,
+        });
         void this.#reload();
         return accepted();
       }
@@ -362,7 +412,7 @@ export class PracticeRobot {
           await (await loadPolicy(ORT, bytes)).dispose();
           overrides[job] = bytes;
         } else {
-          skills.push(await skillFrom(slot, mine.path, SLOT_SECONDS[slot] ?? 1, mode, null));
+          skills.push(await skillFrom(slot, mine.path, SLOT_SECONDS[slot] ?? 1, mode));
         }
         mine.error = null;
       } catch (error) {
@@ -371,7 +421,7 @@ export class PracticeRobot {
     }
     for (const row of this.#table.values()) {
       try {
-        skills.push(await skillFrom(row.name, row.path, row.duration, mode, row.command));
+        skills.push(await skillFrom(row.name, row.path, row.duration, mode, row));
         row.error = null;
       } catch (error) {
         row.error = (error as Error).message;
