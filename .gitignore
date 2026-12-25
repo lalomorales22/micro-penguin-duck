@@ -1,0 +1,28 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Fetched by ./install.sh (scripts/prepare-assets.ts): the robot's 3D model is
+# CC BY-NC-SA and the walking networks are Pollen Robotics', so neither is
+# redistributed from this repository.
+public/vendor/
+public/model/
+public/policies/
+.cache/
+
+# Yours: moves, galleries, settings, keys, trained networks, the trainer's environment.
+data/
+
+# The duck's copy of the app, built by scripts/build-onboard.ts.
+onboard/dist/
+onboard/target/
+
+# Working notes.
+notes/
+
+# the Rust interop harness's build output
+tests/harness/*/target/

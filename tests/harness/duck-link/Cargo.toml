@@ -1,0 +1,22 @@
+# The other end of the wire, for tests/duck-link.test.ts.
+#
+# This small program speaks the stock duck's encrypted Wi-Fi lane using Pollen
+# Robotics' own duck-auth crate, fetched from their repository at a pinned
+# commit and used unchanged. The TypeScript in server/duck/ is tested against
+# it in both directions, so what passes here has talked to the robot's code.
+#
+#   npm run build-harness      (needs Rust: https://rustup.rs)
+#
+# Without it, the tests that need it are skipped and say so.
+[package]
+name = "duck-link-harness"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+duck-auth = { git = "https://github.com/pollen-robotics/microduck", rev = "40f02ee9a4d21d5dd97a4194ff83a688341cf137" }
+snow = "=0.10.0"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "macros"] }
+
+[workspace]

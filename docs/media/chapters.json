@@ -1,0 +1,150 @@
+{
+ "seconds": 239.5,
+ "chapters": [
+  {
+   "title": "Drive it",
+   "start": 2.8,
+   "scenes": [
+    {
+     "start": 2.8,
+     "caption": "Drive it. The simulator runs the duck’s own neural networks on real physics, fifty times a second.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Wheels",
+   "start": 25.4,
+   "scenes": [
+    {
+     "start": 25.4,
+     "caption": "Clip on the wheel add-ons and the same sticks roll it instead. Wheels have their own networks and their own moves.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Ask for a move",
+   "start": 37.8,
+   "scenes": [
+    {
+     "start": 37.8,
+     "caption": "Choose who writes the moves: a model on your own network, Claude, or nobody. With nobody, it is a plain remote that works offline.",
+     "speed": 1
+    },
+    {
+     "start": 48,
+     "caption": "Ask for a move in plain words. The model writes it as steps the duck understands.",
+     "speed": 1
+    },
+    {
+     "start": 57.1,
+     "caption": "38 seconds later on this laptop (the wait is cut): its move, already tried in the simulator, with the path it measured.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Moves and galleries",
+   "start": 80.5,
+   "scenes": [
+    {
+     "start": 80.5,
+     "caption": "Every move is kept with the track the simulator measured. Sort them into galleries, play one, or open it and change the steps.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Practice",
+   "start": 100.6,
+   "scenes": [
+    {
+     "start": 100.6,
+     "caption": "Practice is reinforcement by trial and error: the simulated duck tries the move again and again and keeps what lands closer to the goal.",
+     "speed": 0.75
+    },
+    {
+     "start": 110.9,
+     "caption": "Twelve rounds, a little over a minute. The simulator runs the duck some forty times faster than life.",
+     "speed": 10
+    },
+    {
+     "start": 119,
+     "caption": "Before practice the square ended 28 cm and 31° off. After it: 4 cm and 9° off. The curve shows how it got there.",
+     "speed": 1.5
+    }
+   ]
+  },
+  {
+   "title": "Teach a skill",
+   "start": 132.4,
+   "scenes": [
+    {
+     "start": 132.4,
+     "caption": "New skills are taught with reinforcement learning, using Pollen’s own trainer: a crowd of simulated ducks, scored, round after round.",
+     "speed": 1
+    },
+    {
+     "start": 142.4,
+     "caption": "A laptop can only try the pipeline: five rounds with 64 ducks. Real training is the same button on a machine with an NVIDIA graphics card, or on rented ones.",
+     "speed": 5
+    },
+    {
+     "start": 151.7,
+     "caption": "Five rounds teach it nothing yet, but the whole chain is proven: train, export, and a new brain on the shelf.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Brains",
+   "start": 159.5,
+   "scenes": [
+    {
+     "start": 159.5,
+     "caption": "A network trained elsewhere goes on the same shelf: choose the file, give its button a name, and try it on the simulated duck.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "A practice duck",
+   "start": 173.9,
+   "scenes": [
+    {
+     "start": 173.9,
+     "caption": "No duck on the desk yet? The practice duck speaks the real robot’s wire format, so the whole link is rehearsed before the hardware arrives.",
+     "speed": 1
+    },
+    {
+     "start": 191.3,
+     "caption": "Send a brain to the duck and it becomes a button on its remote. Moves travel the same way.",
+     "speed": 1
+    }
+   ]
+  },
+  {
+   "title": "Flash now",
+   "start": 204.6,
+   "scenes": [
+    {
+     "start": 204.6,
+     "caption": "Flash now, rehearsed here against a pretend duck on this computer: check it, put the app on it, confirm it answers. Not yet run on a real Microduck.",
+     "speed": 1.5
+    }
+   ]
+  },
+  {
+   "title": "On a phone",
+   "start": 218.2,
+   "scenes": [
+    {
+     "start": 218.2,
+     "caption": "The same app on your phone: scan the code on the Duck page. Every screen shows the same duck, so one can drive while another picks the moves.",
+     "speed": 1
+    }
+   ]
+  }
+ ]
+}

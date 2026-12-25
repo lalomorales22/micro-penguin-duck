@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>micro-penguin-duck: a workshop for the Microduck</title>
+<meta name="description" content="Drive, choreograph and train Pollen Robotics' Microduck: in a physics simulator today, and on the real duck when it arrives.">
+<meta name="theme-color" content="#12233a">
+<meta property="og:type" content="website">
+<meta property="og:title" content="micro-penguin-duck: a workshop for the Microduck">
+<meta property="og:description" content="Drive it, build moves for it, ask an AI to write moves, and train it. In a physics simulator today, on the real duck when it arrives.">
+<meta property="og:url" content="https://lalomorales22.github.io/micro-penguin-duck/">
+<meta property="og:image" content="https://lalomorales22.github.io/micro-penguin-duck/media/demo-poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" href="fonts/bricolage-grotesque-latin-wdth-normal.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" crossorigin>
+<style>
+  @font-face {
+    font-family: "Bricolage Grotesque Variable";
+    font-style: normal; font-display: swap; font-weight: 200 800; font-stretch: 75% 100%;
+    src: url(fonts/bricolage-grotesque-latin-wdth-normal.woff2) format("woff2-variations");
+  }
+  @font-face {
+    font-family: "Atkinson Hyperlegible Next Variable";
+    font-style: normal; font-display: swap; font-weight: 200 800;
+    src: url(fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format("woff2-variations");
+  }
+
+  /* The app's own palette: a penguin's back, glacier ice, a duck's beak. */
+  :root {
+    --ink: #12233a; --ink-2: #3c4f66; --ice: #e9f3f7; --ice-2: #d8e8ef; --ice-3: #c3d9e3; --snow: #fbfdfe;
+    --sky: #eef6fa; --floor: #dcebf2;
+    --beak: #ffb321; --sea: #1d7fa6; --sea-deep: #15617f; --lichen: #2f9e6e;
+    --display: "Bricolage Grotesque Variable", "Avenir Next", system-ui, sans-serif;
+    --text: "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --rail: 88px;
+    --gutter: clamp(20px, 4.5vw, 64px);
+    --gap: clamp(16px, 2vw, 26px);
+    color-scheme: light;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--snow); color: var(--ink); font: 400 1.0625rem/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+  img, video { max-width: 100%; display: block; }
+  a { color: var(--sea-deep); text-underline-offset: 0.18em; text-decoration-thickness: 0.08em; }
+  a:hover { color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--sea); outline-offset: 3px; border-radius: 6px; }
+  h1, h2, h3 { font-family: var(--display); font-stretch: 86%; font-weight: 750; letter-spacing: -0.015em; line-height: 1.06; margin: 0; text-wrap: balance; }
+  p, figure { margin: 0; }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+  .skip { position: absolute; left: 12px; top: -80px; z-index: 30; background: var(--beak); color: var(--ink); padding: 10px 16px; border-radius: 10px; font-weight: 700; }
+  .skip:focus { top: 12px; }
+
+  /* ---- the rail: the app's own navigation, used as this page's ---- */
+  .rail { position: fixed; z-index: 20; inset: 0 auto 0 0; width: var(--rail); background: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 0 16px; }
+  .rail .home { margin-bottom: 14px; border-radius: 12px; }
+  .rail .home img { width: 44px; height: 44px; border-radius: 12px; }
+  .rail a.tab { width: 68px; padding: 10px 0 8px; border-radius: 14px; display: grid; justify-items: center; gap: 5px; color: #b9cad6; font: 600 0.8125rem/1 var(--text); text-decoration: none; }
+  .rail a.tab:hover { color: var(--snow); }
+  .rail a.tab[aria-current="true"] { background: var(--beak); color: var(--ink); }
+  .rail .get { margin-top: auto; }
+  .rail svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+  main { margin-left: var(--rail); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); }
+
+  /* ---- top: the duck on its floor ---- */
+  .hero { background: linear-gradient(180deg, var(--sky) 0%, var(--sky) 16%, var(--floor) 40%, var(--floor) 100%); overflow: hidden; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr); align-items: center; gap: 12px; padding-top: clamp(28px, 4vw, 56px); padding-bottom: clamp(20px, 3vw, 40px); }
+  .hero .words { position: relative; z-index: 1; }
+  .hero .name { display: none; }
+  .hero h1 { font-size: clamp(2.7rem, 6.3vw, 5.5rem); font-stretch: 80%; font-weight: 800; letter-spacing: -0.032em; line-height: 0.94; max-width: 10.5ch; }
+  .hero .lede { margin-top: clamp(18px, 2.4vw, 28px); max-width: 50ch; font-size: clamp(1.125rem, 1.5vw, 1.3125rem); line-height: 1.45; color: var(--ink-2); }
+  .actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; font: 700 1.0625rem/1 var(--text); text-decoration: none; color: var(--ink); background: var(--snow); border: 1.5px solid var(--ice-3); }
+  .btn:hover { border-color: var(--ink); }
+  .btn.go { background: var(--beak); border-color: var(--beak); }
+  .btn.go:hover { border-color: var(--ink); }
+  .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .hero .state { margin-top: 24px; max-width: 52ch; font-size: 1rem; line-height: 1.45; color: var(--ink-2); display: flex; gap: 10px; align-items: baseline; }
+  .hero .state::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--lichen); transform: translateY(-1px); }
+  /* The picture is the app's own stage; its edges melt into the page so the duck stands on it. */
+  .portrait { margin: -24px calc(var(--gutter) * -0.5) -40px -40px; }
+  .portrait img { width: 100%; height: auto; transform: scale(1.28); transform-origin: 50% 60%;
+    -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 56%, #000 48%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 56%, #000 48%, transparent 100%); }
+
+  /* ---- the film ---- */
+  #demo { background: var(--floor); padding: clamp(28px, 4vw, 48px) 0 clamp(56px, 8vw, 104px); }
+  #demo h2 { font-size: clamp(1.6rem, 3vw, 2.25rem); }
+  #demo .about { margin-top: 10px; max-width: 70ch; color: var(--ink-2); }
+  .film { margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 14px; align-items: stretch; }
+  .film.alone { grid-template-columns: minmax(0, 1fr); }
+  .screen { background: var(--ink); border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; }
+  .screen video { width: 100%; height: 100%; object-fit: contain; background: var(--ink); }
+  .side { position: relative; min-height: 0; }
+  .chapters { position: absolute; inset: 0; list-style: none; margin: 0; padding: 8px; background: var(--ink); border-radius: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3c4f66 transparent; }
+  .chapters li + li { margin-top: 1px; }
+  .chapters button { width: 100%; display: grid; grid-template-columns: 3.1em 1fr; gap: 8px; align-items: baseline; text-align: left; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: #c9dde6; font: 600 1rem/1.25 var(--text); cursor: pointer; }
+  .chapters button:hover { background: rgb(255 255 255 / 0.08); color: var(--snow); }
+  .chapters .t { font-variant-numeric: tabular-nums; color: #8fa9b8; font-weight: 500; }
+  .chapters li.on button { background: var(--beak); color: var(--ink); }
+  .chapters li.on .t { color: var(--ink); }
+  .chapters .said { display: none; margin: 8px 12px 10px; color: #dbe9ef; font-size: 0.9375rem; line-height: 1.4; }
+  .chapters li.on .said:not(:empty) { display: block; }
+
+  /* ---- the parts of the app ---- */
+  .part { padding: clamp(64px, 9vw, 120px) 0 0; }
+  .part > .wrap > header { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; max-width: 880px; }
+  .badge { width: 58px; height: 58px; border-radius: 16px; background: var(--beak); color: var(--ink); display: grid; place-items: center; }
+  .badge svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .part h2 { font-size: clamp(2rem, 4.4vw, 3.25rem); letter-spacing: -0.025em; }
+  .part .says { grid-column: 1 / -1; margin-top: 14px; font-size: clamp(1.125rem, 1.5vw, 1.25rem); line-height: 1.5; color: var(--ink-2); max-width: 64ch; }
+  .part h3 { font-size: 1.375rem; font-stretch: 90%; }
+
+  /* The whole window, for the page whose subject is the duck itself. */
+  .whole { margin-top: clamp(28px, 4vw, 44px); }
+  .whole .words { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 44rem); gap: 8px 32px; align-items: baseline; }
+  .whole .words p { color: var(--ink-2); }
+  .whole figure { margin-top: 16px; }
+  .whole img { width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--ice-3); background: var(--ice); }
+
+  /* The panel beside the duck, at a size its words can be read at. */
+  .cards { margin-top: clamp(28px, 4vw, 44px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 4vw, 40px) var(--gap); align-items: start; }
+  .card .pic { display: block; border-radius: 16px; overflow: hidden; border: 1px solid var(--ice-3); background: var(--ice); }
+  .card .pic img { width: 100%; height: auto; }
+  .card h3 { margin-top: 18px; }
+  .card p { margin-top: 8px; color: var(--ink-2); }
+  .card p + p { margin-top: 10px; }
+  .card.span2 { grid-column: span 2; }
+  /* A dialog has rounder corners than a panel: the frame follows them. */
+  .card.span2 .pic { border-radius: 22px; }
+  .note { padding: 10px 14px; border-radius: 12px; background: #fff4d9; color: #4a3400; font-size: 0.9375rem; line-height: 1.45; }
+  .card p.note { color: #4a3400; }
+  .also { background: var(--ice); border-radius: 16px; padding: clamp(20px, 2.4vw, 28px); }
+  .also ul { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 16px; }
+  .also li { color: var(--ink-2); }
+  .also strong { display: block; color: var(--ink); font-weight: 700; }
+  .also .more { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ice-3); color: var(--ink-2); }
+
+  .phones { margin-top: clamp(28px, 4vw, 44px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); max-width: 1040px; }
+  .phones img { border-radius: 26px; border: 7px solid var(--ink); background: var(--ink); width: 100%; height: auto; }
+  .phones figcaption { margin-top: 10px; font-weight: 700; font-family: var(--display); font-stretch: 90%; font-size: 1.125rem; }
+
+  /* ---- install ---- */
+  #install { margin-top: clamp(72px, 10vw, 128px); background: var(--ink); color: var(--snow); padding: clamp(56px, 8vw, 104px) 0; }
+  #install h2 { font-size: clamp(2rem, 4.4vw, 3.25rem); letter-spacing: -0.025em; }
+  #install .needs { margin-top: 14px; max-width: 62ch; color: #c9dde6; }
+  #install a { color: var(--beak); }
+  .steps { list-style: none; counter-reset: step; margin: 30px 0 0; padding: 0; display: grid; gap: 14px; max-width: 820px; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 16px; align-items: start; }
+  .steps li::before { content: counter(step); grid-row: span 3; width: 44px; height: 44px; border-radius: 50%; background: var(--beak); color: var(--ink); display: grid; place-items: center; font: 800 1.25rem/1 var(--display); }
+  .steps h3 { font-size: 1.25rem; font-stretch: 90%; padding-top: 9px; grid-column: 2; }
+  .steps p { color: #c9dde6; grid-column: 2; }
+  .cmd { grid-column: 2; margin-top: 8px; display: flex; align-items: stretch; background: #0b1828; border: 1px solid #2a3d55; border-radius: 12px; overflow: hidden; }
+  .cmd pre { margin: 0; padding: 14px 16px; flex: 1; overflow-x: auto; color: #e9f3f7; line-height: 1.5; white-space: pre; }
+  .cmd button { flex: none; border: 0; border-left: 1px solid #2a3d55; background: none; color: #c9dde6; font: 600 0.9375rem/1 var(--text); padding: 0 16px; cursor: pointer; min-width: 5.2em; }
+  .cmd button:hover { background: rgb(255 255 255 / 0.08); color: var(--snow); }
+  .after { margin-top: 26px; max-width: 70ch; color: #c9dde6; }
+
+  /* ---- where it stands ---- */
+  #status { padding: clamp(64px, 9vw, 120px) 0; }
+  #status h2 { font-size: clamp(2rem, 4.4vw, 3.25rem); letter-spacing: -0.025em; }
+  #status .says { margin-top: 14px; max-width: 64ch; font-size: clamp(1.125rem, 1.5vw, 1.25rem); color: var(--ink-2); }
+  .tested { margin-top: 34px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); }
+  .tested h3 { font-size: 1.375rem; font-stretch: 90%; display: flex; align-items: center; gap: 10px; }
+  .tested h3::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--lichen); }
+  .tested .wait h3::before { background: var(--beak); }
+  .tested ul { margin: 14px 0 0; padding: 0 0 0 1.1em; display: grid; gap: 10px; color: var(--ink-2); }
+  .tested li::marker { color: var(--ice-3); }
+
+  footer { background: var(--ice); padding: 44px 0 56px; color: var(--ink-2); font-size: 0.9375rem; }
+  footer p { max-width: 82ch; }
+  footer p + p { margin-top: 10px; }
+
+  /* ---- narrower ---- */
+  @media (max-width: 1180px) {
+    .film { grid-template-columns: minmax(0, 1fr); }
+    .chapters { position: static; max-height: 252px; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+    .portrait { order: -1; margin: -20px auto -36px; max-width: 420px; width: 100%; }
+    .whole .words { grid-template-columns: minmax(0, 1fr); max-width: 62ch; }
+    .tested { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* A phone gets the app's own bottom bar, and pictures cut to what a small screen can show. */
+  @media (max-width: 720px) {
+    :root { --rail: 0px; }
+    html { scroll-padding-top: 12px; }
+    body { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+    .rail { inset: auto 0 0 0; width: auto; flex-direction: row; justify-content: space-around; gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); }
+    .rail .home { display: none; }
+    .rail .get { margin-top: 0; }
+    .rail a.tab { width: auto; flex: 1; max-width: 84px; padding: 8px 0 7px; }
+    .hero .name { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; font: 700 1.0625rem/1 var(--display); font-stretch: 90%; color: var(--ink); text-decoration: none; }
+    .hero .name img { width: 34px; height: 34px; border-radius: 9px; }
+    .portrait { max-width: 300px; }
+    /* Only the duck's part of the window: the stage is 1105 of the picture's 1920 pixels, starting at 126. */
+    .whole img { aspect-ratio: 1105 / 996; object-fit: cover; object-position: 15.5% 50%; }
+    .cards { grid-template-columns: minmax(0, 1fr); }
+    .card.span2 { grid-column: auto; }
+    .phones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps li { grid-template-columns: 36px minmax(0, 1fr); gap: 4px 12px; }
+    .steps li::before { width: 36px; height: 36px; font-size: 1.0625rem; }
+    .steps h3 { padding-top: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-remote" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="9.5" rx="4.75"/><circle cx="8.5" cy="12.75" r="1.6"/><path d="M15 11.25v3M13.5 12.75h3"/></symbol>
+  <symbol id="i-tracks" viewBox="0 0 24 24"><ellipse cx="8" cy="16.5" rx="2.6" ry="3.6" transform="rotate(-14 8 16.5)"/><ellipse cx="16" cy="8.5" rx="2.6" ry="3.6" transform="rotate(-14 16 8.5)"/><path d="M5 9.5l1.5 1M17.5 15.5l1.5 1"/></symbol>
+  <symbol id="i-learn" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="12" r="2.4"/><circle cx="12" cy="5.5" r="1.5"/><circle cx="12" cy="18.5" r="1.5"/><path d="M7.8 7.8l8.3 3.2M7.8 16.2l8.3-3.2M13.3 6.3l3.2 4M13.3 17.7l3.2-4M8 7h2.5M8 17h2.5"/></symbol>
+  <symbol id="i-duck" viewBox="0 0 24 24"><path d="M6.5 20h9a5 5 0 0 0 3.6-8.5c-.9-.9-2.2-1.2-3.6-.9l-2.5.6V8.5a3.5 3.5 0 1 0-7 0c0 .9.3 1.7.9 2.3L4 11.5l2.5 1.3z" stroke-linejoin="round"/><circle cx="9.2" cy="8.2" r=".7" fill="currentColor"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z" stroke-linejoin="round"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" stroke-linejoin="round"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 5v10.5M7.5 11L12 15.500l4.5-4.5M5 19h14"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3.5" width="10" height="17" rx="2.5"/><path d="M10.5 17.5h3"/></symbol>
+</svg>
+
+<nav class="rail" aria-label="The parts of the app">
+  <a class="home" href="#top" aria-label="micro-penguin-duck, top of the page"><img src="icon.svg" alt="" width="44" height="44"></a>
+  <a class="tab" href="#play"><svg aria-hidden="true"><use href="#i-remote"/></svg>Play</a>
+  <a class="tab" href="#moves"><svg aria-hidden="true"><use href="#i-tracks"/></svg>Moves</a>
+  <a class="tab" href="#train"><svg aria-hidden="true"><use href="#i-learn"/></svg>Train</a>
+  <a class="tab" href="#duck"><svg aria-hidden="true"><use href="#i-duck"/></svg>Duck</a>
+  <a class="tab" href="#ai"><svg aria-hidden="true"><use href="#i-spark"/></svg>AI</a>
+  <a class="tab get" href="#install"><svg aria-hidden="true"><use href="#i-download"/></svg>Install</a>
+</nav>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap">
+      <div class="words">
+        <a class="name" href="#top"><img src="icon.svg" alt="" width="34" height="34">micro-penguin-duck</a>
+        <h1>A workshop for the Microduck</h1>
+        <p class="lede">Drive it, build moves for it, ask an AI to write moves, and train it. In a physics simulator today, with Pollen Robotics' own model and networks, and on the real duck when it arrives.</p>
+        <div class="actions">
+          <a class="btn go" href="#install"><svg aria-hidden="true"><use href="#i-download"/></svg>Install it</a>
+          <a class="btn" href="https://github.com/lalomorales22/micro-penguin-duck">Source on GitHub</a>
+        </div>
+        <p class="state"><span>Everything runs, and is tested against the simulator and stand-ins for the robot. Nothing has run on a physical Microduck yet. <a href="#status">What is and is not tested</a></span></p>
+      </div>
+      <figure class="portrait"><img src="media/hero.webp" width="1105" height="996" fetchpriority="high" alt="The simulated Microduck a few steps into a walk, looking this way, with its footprints on the floor behind it."></figure>
+    </div>
+  </div>
+
+  <section id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <h2 id="demo-h">Watch it work</h2>
+      <p class="about">Filmed from the running app by a script that moves the pointer and clicks. Nothing is mocked up. Where a wait is cut or played faster, the caption says so.</p>
+      <div class="film alone">
+        <div class="screen">
+          <video id="film" controls playsinline preload="metadata" poster="media/demo-poster.jpg" width="1920" height="1080">
+            <source src="media/demo.mp4" type="video/mp4">
+            <a href="media/demo.mp4">Download the demo video</a>
+          </video>
+        </div>
+        <div class="side" id="side" hidden><ol class="chapters" id="chapters" aria-label="Chapters of the film"></ol></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="play" aria-labelledby="play-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-remote"/></svg></span>
+        <h2 id="play-h">Play</h2>
+        <p class="says">The simulated duck is Pollen's own model walking on Pollen's own networks, fifty times a second, the way the robot runs them. It stumbles and recovers like the robot does.</p>
+      </header>
+      <div class="whole">
+        <div class="words">
+          <h3>Drive it</h3>
+          <p>Two sticks, a row of tricks, a beak, and a Stop that always works. Push the duck to watch it catch itself. Put a ball or an obstacle course on the floor. Press Record, and what you drive becomes a move.</p>
+        </div>
+        <figure><img src="media/play.webp" width="1920" height="996" loading="lazy" decoding="async" alt="The Play page. The simulated duck stands on the left. On the right are the ask box, a row of trick buttons and two round sticks."></figure>
+      </div>
+      <div class="whole">
+        <div class="words">
+          <h3>Wheels</h3>
+          <p>The clip-on wheels are a separate accessory with their own networks. Switch from Feet to Wheels and the app loads the skating networks, the wheel moves and the wheel limits.</p>
+        </div>
+        <figure><img src="media/wheels.webp" width="1920" height="996" loading="lazy" decoding="async" alt="The same page with Wheels chosen. The duck stands on in-line skates, the track it just rolled drawn on the floor behind it."></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="moves" aria-labelledby="moves-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-tracks"/></svg></span>
+        <h2 id="moves-h">Moves</h2>
+        <p class="says">A move is a list of timed commands: walk, turn, look, lean, a trick, a sound. They are the commands the real duck takes, so what plays here is what gets sent.</p>
+      </header>
+      <div class="cards">
+        <article class="card">
+          <a class="pic" href="media/moves.webp" title="Open the whole window"><img src="media/moves-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="Tiles for the moves Spin on the spot, Walk a square, Moonwalk and Zigzag. Each one is drawn as the dotted path the duck walked."></a>
+          <h3>Galleries</h3>
+          <p>Every move is kept with the track the simulator measured for it, so a gallery shows where each one ends up. Sort moves into galleries of your own.</p>
+        </article>
+        <article class="card">
+          <a class="pic" href="media/editor.webp" title="Open the whole window"><img src="media/editor-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The move editor. One step is open, with sliders for walking, turning and sidestepping. The steps below it read as sentences with what each one did."></a>
+          <h3>The editor</h3>
+          <p>Open a move to see its steps and what each one did. Change a step and the simulator measures the move again.</p>
+        </article>
+        <aside class="also">
+          <h3>Three ways to make one</h3>
+          <ul>
+            <li><strong>Record</strong>Press Record on Play and drive. What you did becomes a move.</li>
+            <li><strong>Build</strong>Add steps in the editor, or edit a copy of a starter move.</li>
+            <li><strong>Ask</strong>Type what you want and a model writes the steps.</li>
+          </ul>
+          <p class="more">Save a gallery to a file to keep it, or add moves from one.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="train" aria-labelledby="train-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-learn"/></svg></span>
+        <h2 id="train-h">Train</h2>
+        <p class="says">Two sizes of learning. Practice improves one move in a minute. Teaching makes a new skill: a neural network trained with reinforcement learning.</p>
+      </header>
+      <div class="cards">
+        <article class="card">
+          <a class="pic" href="media/practice.webp" title="Open the whole window"><img src="media/practice-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="A finished practice session. Two drawings of a square path, before and after, and a curve of the miss falling round by round."></a>
+          <h3>Practise a move</h3>
+          <p>The simulated duck tries a move again and again, changes how long it walks and how it steers, and keeps what lands closer to the goal you set.</p>
+          <p>In the film, the starter square ends 28 cm from where it began. After practice the best try ends 4 cm away, and played again with different luck, 13 cm.</p>
+        </article>
+        <article class="card">
+          <a class="pic" href="media/teaching.webp" title="Open the whole window"><img src="media/teaching-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The trainer at work. A bar shows the round it is on and the score, above the trainer's own log."></a>
+          <h3>Teach a skill</h3>
+          <p>The app drives Pollen's own trainer: it installs it, starts runs, shows the rounds and the score, and turns a finished run into a network.</p>
+          <p>A laptop can only try the pipeline. Real training needs an NVIDIA graphics card. For rented ones, the app writes the command and you run it, because it costs money.</p>
+        </article>
+        <article class="card">
+          <a class="pic" href="media/brains.webp" title="Open the whole window"><img src="media/brains-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The shelf of networks. Two of the user's own are listed, each with buttons to try it, send it to the practice duck, or remove it."></a>
+          <h3>Brains</h3>
+          <p>The shelf of networks: the ten the duck comes with, and yours. Add a file trained anywhere, try it on the simulated duck, use it in place of one of the duck's own, and send it to a duck.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="duck" aria-labelledby="duck-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-duck"/></svg></span>
+        <h2 id="duck-h">Duck</h2>
+        <p class="says">Where the app meets the robot: pairing, and putting the app on the duck itself.</p>
+      </header>
+      <div class="cards">
+        <article class="card">
+          <a class="pic" href="media/duck.webp" title="Open the whole window"><img src="media/duck-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The Duck page. It says who is on stage, shows a code for opening the app on a phone, and offers the practice duck."></a>
+          <h3>Pairing</h3>
+          <p>A practice duck is the simulator behind the real robot's own protocol. Put it on stage and every stick, trick, move and network travels the way it will to the robot.</p>
+          <p>Your own duck connects over Wi-Fi with the setup code printed on it.</p>
+        </article>
+        <article class="card">
+          <a class="pic" href="media/flash.webp" title="Open the whole window"><img src="media/flash-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="Flash now after an install. A list of steps, each ticked: copied, unpacked, started, the app answers, the duck is still healthy."></a>
+          <h3>Flash now</h3>
+          <p>Puts this app on the duck, so the duck serves the remote from its own address and no computer is needed. It checks first and changes nothing, backs up the duck's settings, installs, confirms the app answers, and can take it all off again.</p>
+          <p class="note">Rehearsed from end to end against a pretend duck with a real SSH server. Not yet run on a real Microduck.</p>
+        </article>
+        <aside class="also">
+          <h3>Three ways onto the duck</h3>
+          <ul>
+            <li><strong>Send to duck</strong>Moves and networks go over the connection you paired. Nothing is installed.</li>
+            <li><strong>Flash now</strong>Adds this app beside the duck's own software. Nothing is replaced.</li>
+            <li><strong>Replace the whole system</strong>The Duck page says what that takes. The app does not do it.</li>
+          </ul>
+          <p class="more"><a href="https://github.com/lalomorales22/micro-penguin-duck/blob/main/docs/stock-software.md">How the duck's own software works</a></p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="ai" aria-labelledby="ai-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-spark"/></svg></span>
+        <h2 id="ai-h">AI</h2>
+        <p class="says">Type what the duck should do. A model writes the steps, the simulator plays them, the measurements go back to the model for one correction, and only then do you see the move.</p>
+      </header>
+      <div class="cards">
+        <article class="card span2">
+          <a class="pic" href="media/ask.webp" title="Open the whole window"><img src="media/ask-panel.webp" width="840" height="771" loading="lazy" decoding="async" alt="A move a model wrote: its name, a drawing of the path it walked, where it ended, and its steps as sentences, with buttons to play, save or edit it."></a>
+          <h3>Ask for a move</h3>
+          <p>The answer comes with the path the simulator measured, so you can see what it does before you play it or save it. Small local models miss about as often as they hit. The one in the film was written by a 2.3-billion-parameter model on an 8 GB laptop.</p>
+        </article>
+        <article class="card">
+          <a class="pic" href="media/ai.webp" title="Open the whole window"><img src="media/ai-panel.webp" width="689" height="996" loading="lazy" decoding="async" alt="The AI page. A model on your network is chosen, with its address and the model's name. Claude is the next choice below."></a>
+          <h3>Who writes</h3>
+          <p>A model on your network, through Ollama on this computer or another one at home. Or Claude, over the internet. Or nobody: no AI and no network, a plain remote, and the ask box searches your saved moves.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="part" id="phone" aria-labelledby="phone-h">
+    <div class="wrap">
+      <header>
+        <span class="badge"><svg aria-hidden="true"><use href="#i-phone"/></svg></span>
+        <h2 id="phone-h">On a phone</h2>
+        <p class="says">The same app, laid out for a thumb on each stick. Point the phone's camera at the code on the Duck page. Every screen shows the same duck, so one can drive while another picks the moves.</p>
+      </header>
+      <div class="phones">
+        <figure><img src="media/phone-play.webp" width="780" height="1560" loading="lazy" decoding="async" alt="Play on a phone: the duck above, tricks and two sticks below."><figcaption>Play</figcaption></figure>
+        <figure><img src="media/phone-moves.webp" width="780" height="1560" loading="lazy" decoding="async" alt="Moves on a phone: the duck above, move tiles below."><figcaption>Moves</figcaption></figure>
+        <figure><img src="media/phone-train.webp" width="780" height="1560" loading="lazy" decoding="async" alt="Train on a phone: the duck above, practice below."><figcaption>Train</figcaption></figure>
+        <figure><img src="media/phone-duck.webp" width="780" height="1560" loading="lazy" decoding="async" alt="Duck on a phone: who is on stage and how to connect."><figcaption>Duck</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Install and start</h2>
+      <p class="needs">You need <a href="https://nodejs.org">Node.js</a> 24 or newer and git. Built and tested on a Mac with Apple Silicon; Linux should work and is untested.</p>
+      <ol class="steps">
+        <li>
+          <h3>Get it</h3>
+          <div class="cmd"><pre><code>git clone https://github.com/lalomorales22/micro-penguin-duck
+cd micro-penguin-duck</code></pre><button type="button" data-copy>Copy</button></div>
+        </li>
+        <li>
+          <h3>Install</h3>
+          <p>Once. It fetches the packages, Pollen's robot model and the official networks, each checked, and builds the app.</p>
+          <div class="cmd"><pre><code>./install.sh</code></pre><button type="button" data-copy>Copy</button></div>
+        </li>
+        <li>
+          <h3>Start</h3>
+          <p>Opens the app at <code>http://localhost:4747</code>. On a Mac you can double-click <em>Start micro-penguin-duck.command</em> instead.</p>
+          <div class="cmd"><pre><code>./start.sh</code></pre><button type="button" data-copy>Copy</button></div>
+        </li>
+      </ol>
+      <p class="after">Starting does the install by itself the first time, so the last command alone is enough. The <a href="https://github.com/lalomorales22/micro-penguin-duck#readme">README</a> has the options, how to use Claude or a model on another computer, and what to do in which order when the duck arrives.</p>
+    </div>
+  </section>
+
+  <section id="status" aria-labelledby="status-h">
+    <div class="wrap">
+      <h2 id="status-h">Where it stands</h2>
+      <p class="says">The duck has not arrived yet. Until it does, everything is tested against the simulator and against stand-ins that speak the robot's own protocols.</p>
+      <div class="tested">
+        <div>
+          <h3>Covered by the test suite</h3>
+          <ul>
+            <li>The simulator, the walking networks, moves, practice, galleries and the whole server, including the lock on other devices.</li>
+            <li>The robot link, against a practice duck that speaks the wire format of the duck's control program.</li>
+            <li>The encrypted Wi-Fi link, against Pollen's own Rust code, in both directions.</li>
+            <li>Flash now, against a pretend duck with a real SSH server, including failure and rollback.</li>
+          </ul>
+        </div>
+        <div class="wait">
+          <h3>Waiting for a duck, or a bigger computer</h3>
+          <ul>
+            <li>Anything on a physical Microduck. What the installer assumes about the duck's system is checked by "Check the duck" before anything is changed.</li>
+            <li>Live driving of a stock duck from a browser. The pieces are written and tested against a stand-in, and not wired to the sticks.</li>
+            <li>A real training run. The app has run the trainer for five rounds and exported the result, which proves the pipeline and trains nothing.</li>
+            <li>Claude, end to end: written to the SDK's documentation and not yet run with an account.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p>The Microduck, its model, its walking networks, its trainer and its on-board software are the work of <a href="https://www.pollen-robotics.com">Pollen Robotics</a>. This project is independent and is not affiliated with them.</p>
+      <p>The pictures and the film show Pollen Robotics' Microduck model, drawn by this app, and are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. What comes from where is in the <a href="https://github.com/lalomorales22/micro-penguin-duck/blob/main/NOTICE.md">notice</a>.</p>
+    </div>
+  </footer>
+</main>
+
+<script>
+  // The chapter list beside the film: press one to jump there, and read along as it plays.
+  const film = document.getElementById("film");
+  const list = document.getElementById("chapters");
+  const stamp = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  fetch("media/chapters.json")
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error("no chapters"))))
+    .then(({ chapters }) => {
+      for (const chapter of chapters) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        const time = document.createElement("span");
+        time.className = "t";
+        time.textContent = stamp(chapter.start);
+        const name = document.createElement("span");
+        name.textContent = chapter.title;
+        button.append(time, name);
+        button.addEventListener("click", () => {
+          film.currentTime = chapter.start + 0.05;
+          void film.play();
+        });
+        const said = document.createElement("p");
+        said.className = "said";
+        item.append(button, said);
+        list.append(item);
+        chapter.item = item;
+        chapter.said = said;
+      }
+      let last = null;
+      const follow = () => {
+        const now = film.currentTime;
+        let current = null;
+        for (const chapter of chapters) if (now >= chapter.start - 0.02) current = chapter;
+        if (current) {
+          let scene = current.scenes[0];
+          for (const each of current.scenes) if (now >= each.start - 0.02) scene = each;
+          if (current.said.textContent !== scene.caption) current.said.textContent = scene.caption;
+        }
+        if (current === last) return;
+        for (const chapter of chapters) chapter.item.classList.toggle("on", chapter === current);
+        // Keep the chapter in view inside the list, without moving the page.
+        if (current) list.scrollTop = Math.max(0, current.item.offsetTop - 8);
+        last = current;
+      };
+      film.addEventListener("timeupdate", follow);
+      film.addEventListener("seeked", follow);
+      document.getElementById("side").hidden = false;
+      document.querySelector(".film").classList.remove("alone");
+    })
+    .catch(() => undefined);
+
+  // The rail shows which part of the app you are reading about.
+  const tabs = [...document.querySelectorAll(".rail a.tab")];
+  const parts = tabs.map((tab) => document.querySelector(tab.getAttribute("href"))).filter(Boolean);
+  const mark = () => {
+    const line = window.innerHeight * 0.4;
+    let current = null;
+    for (const part of parts) {
+      const box = part.getBoundingClientRect();
+      if (box.top <= line && box.bottom > line) current = part;
+    }
+    for (const tab of tabs) {
+      if (current && tab.getAttribute("href") === `#${current.id}`) tab.setAttribute("aria-current", "true");
+      else tab.removeAttribute("aria-current");
+    }
+  };
+  let queued = false;
+  addEventListener("scroll", () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      mark();
+    });
+  }, { passive: true });
+  addEventListener("resize", mark);
+  mark();
+
+  // Copy buttons on the commands.
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const text = button.parentElement.querySelector("code").textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select it";
+      }
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+  }
+</script>
+</body>
+</html>
